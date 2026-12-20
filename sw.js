@@ -1,5 +1,5 @@
 const prefix = 'bunny-skypost-'
-const current = prefix + '50453cba66ff'
+const current = prefix + '3b6bb47e6a05'
 const root = self.registration.scope
 const pages = ["./","art/animals.webp","art/sprites.webp","art/portrait.webp","art/worlds.webp","art/sky.webp","art/hero.webp","art/logo.webp","bunny-192.png","bunny-512.png","app.webmanifest","sounds/v0.mp3","sounds/v1.mp3","sounds/v2.mp3","sounds/v3.mp3","sounds/v4.mp3","sounds/v5.mp3","sounds/v6.mp3","sounds/v7.mp3","sounds/v8.mp3","sounds/v9.mp3","sounds/v10.mp3","sounds/v11.mp3","sounds/v12.mp3","sounds/v13.mp3","sounds/key0.mp3","sounds/key1.mp3","sounds/key2.mp3","sounds/key3.mp3"].map(file => new URL(file, root).href)
 const home = new URL('index.html',root).href
@@ -16,16 +16,26 @@ async function remember(cache, url) {
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   const cache = await caches.open(current)
   await remember(cache,root)
-  const queue = pages.slice(1)
+  await self.skipWaiting()
+})()))
+let filling
+async function fillCache(){
+  const cache = await caches.open(current)
+  const queue = pages.slice(1).sort((a,b)=>Number(!a.includes('/sounds/'))-Number(!b.includes('/sounds/')))
   async function preload(){
     while(queue.length){
       const url = queue.shift()
+      if(await cache.match(url))continue
       try { await remember(cache,url) } catch { await remember(cache,url).catch(()=>{}) }
     }
   }
   await Promise.all([preload(),preload(),preload()])
-  await self.skipWaiting()
-})()))
+}
+self.addEventListener('message',event=>{
+  if(event.data!=='prefetch')return
+  if(!filling)filling=fillCache().finally(()=>{filling=null})
+  event.waitUntil(filling)
+})
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
   for (const name of await caches.keys()) {
     if(name.startsWith(prefix) && name!==current) await caches.delete(name)
@@ -51,7 +61,7 @@ async function openGame(request,url){
   if(!cached)return fetch(request)
   if(url===root){
     if(self.navigator.onLine===false)return cached
-    const timeout = new Promise(resolve=>setTimeout(()=>resolve(cached),2500))
+    const timeout = new Promise(resolve=>setTimeout(()=>resolve(cached),900))
     const online=fetch(request).then(async res=>{
       if(!res.ok||res.redirected||!res.headers.get('Content-Type')?.includes('text/html'))return cached
       return (await res.clone().text()).includes('<title>云端小邮差</title>')?res:cached
